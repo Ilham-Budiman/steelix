@@ -807,13 +807,13 @@ with tab4:
             .head(15)
         )
 
-        fig_fi = px.bar(
+       fig_fi = px.bar(
             fi_df.iloc[::-1],
             x="Tingkat Kepentingan",
             y="Fitur Inspeksi",
             orientation="h",
             color="Tingkat Kepentingan",
-            color_continuous_scale="Amber",
+            color_continuous_scale=[[0.0, "#78350F"], [0.5, "#D97706"], [1.0, "#FBBF24"]],
             title=f"Top 15 Fitur Sensor Paling Berpengaruh ({fi_model})",
         )
         fig_fi.update_layout(
