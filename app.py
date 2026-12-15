@@ -1,450 +1,301 @@
-import os
-import json
-import time
-import random
-import datetime
-import platform
-from functools import wraps
-from flask import (
-    Flask,
-    render_template,
-    request,
-    jsonify,
-    session,
-    Response,
-    send_file,
-    stream_with_context,
+import streamlit as st
+import pandas as pd
+import numpy as np
+import plotly.express as px
+import plotly.graph_objects as go
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
+from sklearn.metrics import f1_score, balanced_accuracy_score, confusion_matrix, classification_report
+
+# Konfigurasi Halaman
+st.set_page_config(
+    page_title="Defectra AI | Steel Plate Defect Classification",
+    page_icon="⚙️",
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
-import io
 
-# Load .env secara aman (mendukung python-dotenv maupun fallback native)
-def load_local_env():
-    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
-    if os.path.exists(env_path):
-        try:
-            from dotenv import load_dotenv
-            load_dotenv(env_path)
-        except ImportError:
-            with open(env_path, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if line and not line.startswith("#") and "=" in line:
-                        k, v = line.split("=", 1)
-                        os.environ.setdefault(k.strip(), v.strip())
-
-load_local_env()
-
-from storage import (
-    init_db,
-    get_db_connection,
-    verify_user,
-    log_security_event,
-    CloudStorageManager,
-)
-from mapreduce import run_agriculture_mapreduce
-
-app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "agricloud-secret-key-2026")
-
-# Inisialisasi Database & Cloud Storage
-init_db()
-cloud_storage = CloudStorageManager()
-
-# State simulasi Cloud Resource Management (Azure App Service / Container Instances)
-CLOUD_CLUSTER_STATE = {
-    "subscription_name": "Azure for Students / Academic Cloud Subscription",
-    "resource_group": os.environ.get("AZURE_RESOURCE_GROUP", "rg-agricloud-smart-farming"),
-    "region": os.environ.get("AZURE_REGION", "Southeast Asia (Singapore)"),
-    "app_service_tier": "Standard S1 (Linux Container)",
-    "active_instances": 2,
-    "max_instances": 6,
-    "min_instances": 1,
-    "auto_scale_enabled": True,
-    "storage_quota_mb": 5120,
-    "start_time": time.time(),
-}
-
-
-def login_required(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if "user" not in session:
-            return jsonify({"error": "Unauthorized. Silakan login terlebih dahulu."}), 401
-        return f(*args, **kwargs)
-    return decorated
-
-
-def roles_required(*allowed_roles):
-    def wrapper(f):
-        @wraps(f)
-        def decorated(*args, **kwargs):
-            user = session.get("user")
-            if not user:
-                return jsonify({"error": "Unauthorized. Silakan login terlebih dahulu."}), 401
-            if user.get("role") not in allowed_roles:
-                log_security_event(
-                    user.get("username", "unknown"),
-                    user.get("role", "unknown"),
-                    f"Akses ditolak ke {request.path}",
-                    "DENIED",
-                )
-                return jsonify({
-                    "error": f"Forbidden (RBAC): Role '{user.get('role')}' tidak memiliki izin untuk aksi ini."
-                }), 403
-            return f(*args, **kwargs)
-        return decorated
-    return wrapper
-
-
-@app.route("/")
-def index():
-    return render_template("index.html")
-
-
-# ========================
-# 1. CLOUD SECURITY (AUTH & RBAC)
-# ========================
-@app.route("/api/auth/status", methods=["GET"])
-def auth_status():
-    user = session.get("user")
-    return jsonify({"authenticated": bool(user), "user": user})
-
-
-@app.route("/api/auth/login", methods=["POST"])
-def login():
-    data = request.get_json(silent=True) or {}
-    username = data.get("username", "").strip()
-    password = data.get("password", "").strip()
-
-    user = verify_user(username, password)
-    if not user:
-        log_security_event(username or "anonymous", "none", "Percobaan login gagal", "FAILED")
-        return jsonify({"error": "Username atau password salah."}), 401
-
-    session["user"] = {
-        "id": user["id"],
-        "username": user["username"],
-        "full_name": user["full_name"],
-        "role": user["role"],
+# Custom Styling
+st.markdown("""
+<style>
+    .main-header {
+        font-size: 2.2rem;
+        font-weight: 700;
+        color: #1E3A8A;
+        margin-bottom: 0.2rem;
     }
-    log_security_event(user["username"], user["role"], "Login berhasil ke sistem cloud", "SUCCESS")
-    return jsonify({"message": "Login berhasil", "user": session["user"]})
+    .sub-header {
+        font-size: 1rem;
+        color: #64748B;
+        margin-bottom: 1.5rem;
+    }
+    div[data-testid="metric-container"] {
+        background-color: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        padding: 15px;
+        border-radius: 10px;
+    }
+</style>
+""", unsafe_allow_html=True)
 
+FEATURE_COLS = [
+    'X_Minimum', 'X_Maximum', 'Y_Minimum', 'Y_Maximum', 'Pixels_Areas',
+    'X_Perimeter', 'Y_Perimeter', 'Sum_of_Luminosity', 'Minimum_of_Luminosity',
+    'Maximum_of_Luminosity', 'Length_of_Conveyer', 'TypeOfSteel_A300',
+    'TypeOfSteel_A400', 'Steel_Plate_Thickness', 'Edges_Index', 'Empty_Index',
+    'Square_Index', 'Outside_X_Index', 'Edges_X_Index', 'Edges_Y_Index',
+    'Outside_Global_Index', 'LogOfAreas', 'Log_X_Index', 'Log_Y_Index',
+    'Orientation_Index', 'Luminosity_Index', 'SigmoidOfAreas'
+]
 
-@app.route("/api/auth/logout", methods=["POST"])
-def logout():
-    user = session.pop("user", None)
-    if user:
-        log_security_event(user["username"], user["role"], "Logout dari sistem", "SUCCESS")
-    return jsonify({"message": "Logout berhasil"})
+TARGET_COLS = [
+    'Pastry', 'Z_Scratch', 'K_Scatch', 'Stains',
+    'Dirtiness', 'Bumps', 'Other_Faults'
+]
 
+@st.cache_data
+def generate_sample_data(n_samples=1000):
+    """Membuat dataset sintetis menyerupai Steel Plates Faults (27 fitur, 7 target) jika user belum upload CSV."""
+    rng = np.random.default_rng(42)
+    X = pd.DataFrame(rng.normal(0, 1, size=(n_samples, len(FEATURE_COLS))), columns=FEATURE_COLS)
+    
+    # Membuat pola kelas yang dapat dipelajari model
+    scores = np.zeros((n_samples, len(TARGET_COLS)))
+    scores[:, 0] = X['X_Minimum'] * 1.5 + X['Edges_Index']
+    scores[:, 1] = X['Y_Minimum'] * 1.4 - X['Pixels_Areas']
+    scores[:, 2] = X['Sum_of_Luminosity'] * 1.6 + X['LogOfAreas']
+    scores[:, 3] = X['Steel_Plate_Thickness'] * 1.3 + X['Empty_Index']
+    scores[:, 4] = X['Square_Index'] * 1.5 - X['Luminosity_Index']
+    scores[:, 5] = X['Outside_X_Index'] * 1.4 + X['Orientation_Index']
+    scores[:, 6] = X['SigmoidOfAreas'] * 1.2 - X['Edges_Y_Index']
+    scores += rng.normal(0, 0.8, size=scores.shape)
+    
+    labels = np.argmax(scores, axis=1)
+    y_onehot = np.eye(len(TARGET_COLS), dtype=int)[labels]
+    df_targets = pd.DataFrame(y_onehot, columns=TARGET_COLS)
+    return pd.concat([X, df_targets], axis=1)
 
-@app.route("/api/security/logs", methods=["GET"])
-@login_required
-def get_security_logs():
-    conn = get_db_connection()
-    rows = conn.execute("SELECT * FROM security_logs ORDER BY id DESC LIMIT 15").fetchall()
-    conn.close()
-    return jsonify([dict(r) for r in rows])
+@st.cache_resource
+def train_models(df, test_size=0.2, random_state=42):
+    X = df[FEATURE_COLS]
+    y = np.argmax(df[TARGET_COLS].values, axis=1)
+    
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=test_size, random_state=random_state, stratify=y
+    )
+    
+    scaler = StandardScaler()
+    X_train_scaled = scaler.fit_transform(X_train)
+    X_test_scaled = scaler.transform(X_test)
+    
+    models = {
+        "Support Vector Machine (SVM)": SVC(kernel="rbf", probability=True, class_weight="balanced", random_state=random_state),
+        "Random Forest": RandomForestClassifier(n_estimators=150, class_weight="balanced", random_state=random_state),
+        "Gradient Boosting": GradientBoostingClassifier(n_estimators=100, random_state=random_state)
+    }
+    
+    results = {}
+    for name, model in models.items():
+        model.fit(X_train_scaled, y_train)
+        y_pred = model.predict(X_test_scaled)
+        
+        macro_f1 = f1_score(y_test, y_pred, average="macro")
+        bal_acc = balanced_accuracy_score(y_test, y_pred)
+        cm = confusion_matrix(y_test, y_pred)
+        report = classification_report(y_test, y_pred, target_names=TARGET_COLS, output_dict=True)
+        
+        results[name] = {
+            "model": model,
+            "macro_f1": macro_f1,
+            "balanced_accuracy": bal_acc,
+            "confusion_matrix": cm,
+            "report": report,
+            "y_pred": y_pred
+        }
+        
+    return results, scaler, X_test, y_test
 
+# Sidebar Navigasi & Upload Data
+with st.sidebar:
+    st.title("⚙️ Defectra AI")
+    st.caption("Manufacturing Quality Inspection System")
+    st.divider()
+    
+    uploaded_file = st.file_uploader("Upload Dataset (`faults.csv`)", type=["csv"])
+    test_split = st.slider("Rasio Data Uji (Test Size)", 0.1, 0.4, 0.2, 0.05)
+    
+    st.divider()
+    st.info("Jika belum mengunggah `faults.csv` (UCI Steel Plates Faults), sistem otomatis menggunakan data simulasi 27 fitur & 7 kelas cacat.")
 
-# ========================
-# 2. SMART AGRICULTURE MONITORING & DATA STREAMING
-# ========================
-@app.route("/api/zones", methods=["GET"])
-@login_required
-def get_zones():
-    conn = get_db_connection()
-    zones = conn.execute("SELECT * FROM farm_zones ORDER BY zone_code ASC").fetchall()
-    conn.close()
-    return jsonify([dict(z) for z in zones])
-
-
-@app.route("/api/zones", methods=["POST"])
-@roles_required("admin", "agronomist")
-def add_zone():
-    data = request.get_json(silent=True) or {}
-    zone_code = data.get("zone_code", "").strip().upper()
-    zone_name = data.get("zone_name", "").strip()
-    commodity = data.get("commodity", "").strip()
-    area_hectare = float(data.get("area_hectare", 1.0))
-
-    if not zone_code or not zone_name or not commodity:
-        return jsonify({"error": "Kode zona, nama lahan, dan komoditas wajib diisi."}), 400
-
-    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    conn = get_db_connection()
+# Load Data
+if uploaded_file is not None:
     try:
-        conn.execute(
-            """
-            INSERT INTO farm_zones
-            (zone_code, zone_name, commodity, area_hectare, temperature, soil_moisture, soil_ph, light_lux, irrigation_status, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (zone_code, zone_name, commodity, area_hectare, 27.5, 62.0, 6.3, 40000, "AUTO-STANDBY", now),
-        )
-        conn.execute(
-            """
-            INSERT INTO sensor_logs (zone_code, commodity, temperature, soil_moisture, soil_ph, light_lux, recorded_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (zone_code, commodity, 27.5, 62.0, 6.3, 40000, now),
-        )
-        conn.commit()
+        df = pd.read_csv(uploaded_file)
+        missing_cols = [c for c in FEATURE_COLS + TARGET_COLS if c not in df.columns]
+        if missing_cols:
+            st.error(f"Kolom berikut tidak ditemukan di CSV: {missing_cols}")
+            st.stop()
+        data_source = f"Dataset Terunggah ({uploaded_file.name})"
     except Exception as e:
-        conn.close()
-        return jsonify({"error": f"Gagal menambahkan zona: {e}"}), 400
-    conn.close()
+        st.error(f"Gagal membaca file CSV: {e}")
+        st.stop()
+else:
+    df = generate_sample_data(1200)
+    data_source = "Dataset Simulasi Standar UCI (1.200 sampel)"
 
-    user = session["user"]
-    log_security_event(user["username"], user["role"], f"Menambah zona lahan {zone_code} ({commodity})", "SUCCESS")
-    return jsonify({"message": f"Zona {zone_code} berhasil ditambahkan ke Cloud Database."})
+# Header Utama
+st.markdown('<div class="main-header">Defectra AI — Steel Plate Defect Classification</div>', unsafe_allow_html=True)
+st.markdown(f'<div class="sub-header">Sumber Data Aktif: <b>{data_source}</b> | Total Sampel: <b>{len(df)}</b> | Fitur: <b>27</b> | Kelas Cacat: <b>7</b></div>', unsafe_allow_html=True)
 
+# Training Models
+with st.spinner("Melatih model SVM, Random Forest, dan Gradient Boosting..."):
+    results, scaler, X_test, y_test = train_models(df, test_size=test_split)
 
-@app.route("/api/sensors/ingest", methods=["POST"])
-@roles_required("admin", "agronomist")
-def ingest_sensor_data():
-    """Endpoint simulasi pengiriman data dari IoT Edge Gateway ke Cloud."""
-    data = request.get_json(silent=True) or {}
-    zone_code = data.get("zone_code", "ZN-01")
-    temp = float(data.get("temperature", round(random.uniform(23.0, 33.0), 1)))
-    moisture = float(data.get("soil_moisture", round(random.uniform(38.0, 76.0), 1)))
-    ph = float(data.get("soil_ph", round(random.uniform(5.7, 6.8), 2)))
-    lux = int(data.get("light_lux", random.randint(30000, 48000)))
+# Menentukan Model Terbaik berdasarkan Macro F1
+best_model_name = max(results, key=lambda k: results[k]["macro_f1"])
+best_metrics = results[best_model_name]
 
-    irrigation = "IRIGASI AKTIF" if moisture < 45.0 else ("DRAINASE SIAGA" if moisture > 78.0 else "AUTO-STANDBY")
-    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+# KPI Cards
+col1, col2, col3, col4 = st.columns(4)
+col1.metric("Model Terbaik", best_model_name.split(" (")[0])
+col2.metric("Macro F1-Score", f"{best_metrics['macro_f1']:.4f}")
+col3.metric("Balanced Accuracy", f"{best_metrics['balanced_accuracy']:.4f}")
+col4.metric("Jumlah Sampel Uji", f"{len(y_test)} pelat")
 
-    conn = get_db_connection()
-    zone = conn.execute("SELECT * FROM farm_zones WHERE zone_code = ?", (zone_code,)).fetchone()
-    if not zone:
-        conn.close()
-        return jsonify({"error": "Zona tidak ditemukan"}), 404
+st.divider()
 
-    conn.execute(
-        """
-        UPDATE farm_zones
-        SET temperature = ?, soil_moisture = ?, soil_ph = ?, light_lux = ?, irrigation_status = ?, updated_at = ?
-        WHERE zone_code = ?
-        """,
-        (temp, moisture, ph, lux, irrigation, now, zone_code),
+# Tabs Navigasi Utama
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    "📊 Eksplorasi Dataset",
+    "🏆 Perbandingan Model",
+    "🎯 Confusion Matrix (7x7)",
+    "🔍 Analisis Fitur",
+    "🧪 Simulasi Prediksi"
+])
+
+# TAB 1: Dataset Exploration
+with tab1:
+    st.subheader("Distribusi Kelas Cacat Pelat Baja")
+    class_counts = df[TARGET_COLS].sum().reset_index()
+    class_counts.columns = ["Jenis Cacat", "Jumlah Sampel"]
+    
+    c1, c2 = st.columns([1.2, 1])
+    with c1:
+        fig_dist = px.bar(
+            class_counts, x="Jenis Cacat", y="Jumlah Sampel",
+            color="Jenis Cacat", text="Jumlah Sampel",
+            title="Distribusi 7 Target Cacat Manufaktur"
+        )
+        fig_dist.update_layout(showlegend=False)
+        st.plotly_chart(fig_dist, use_container_width=True)
+    with c2:
+        st.write("**Pratinjau 10 Baris Pertama Dataset:**")
+        st.dataframe(df.head(10), use_container_width=True, height=360)
+
+# TAB 2: Model Comparison
+with tab2:
+    st.subheader("Evaluasi Performa: SVM vs Random Forest vs Gradient Boosting")
+    comp_data = []
+    for name, res in results.items():
+        comp_data.append({
+            "Algoritma": name,
+            "Macro F1-Score": round(res["macro_f1"], 4),
+            "Balanced Accuracy": round(res["balanced_accuracy"], 4)
+        })
+    comp_df = pd.DataFrame(comp_data)
+    
+    c1, c2 = st.columns([1, 1.4])
+    with c1:
+        st.dataframe(comp_df, use_container_width=True, hide_index=True)
+        st.success(f"Rekomendasi Model: **{best_model_name}** unggul dengan Macro F1 sebesar **{best_metrics['macro_f1']:.4f}**.")
+    with c2:
+        comp_melted = comp_df.melt(id_vars="Algoritma", var_name="Metrik", value_name="Skor")
+        fig_comp = px.bar(
+            comp_melted, x="Algoritma", y="Skor", color="Metrik",
+            barmode="group", text="Skor", range_y=[0, 1.05],
+            title="Perbandingan Macro F1 & Balanced Accuracy"
+        )
+        st.plotly_chart(fig_comp, use_container_width=True)
+
+# TAB 3: Confusion Matrix
+with tab3:
+    st.subheader("Matriks Kebingungan (7x7 Confusion Matrix)")
+    selected_cm_model = st.selectbox("Pilih Model untuk Melihat Confusion Matrix:", list(results.keys()), index=list(results.keys()).index(best_model_name))
+    cm = results[selected_cm_model]["confusion_matrix"]
+    
+    fig_cm = px.imshow(
+        cm,
+        labels=dict(x="Prediksi Model", y="Aktual (Ground Truth)", color="Jumlah"),
+        x=TARGET_COLS,
+        y=TARGET_COLS,
+        text_auto=True,
+        color_continuous_scale="Blues",
+        title=f"Confusion Matrix — {selected_cm_model}"
     )
-    conn.execute(
-        """
-        INSERT INTO sensor_logs (zone_code, commodity, temperature, soil_moisture, soil_ph, light_lux, recorded_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        (zone_code, zone["commodity"], temp, moisture, ph, lux, now),
+    st.plotly_chart(fig_cm, use_container_width=True)
+
+# TAB 4: Feature Importance
+with tab4:
+    st.subheader("Analisis Kepentingan Fitur Inspeksi (Feature Importance)")
+    tree_model_choice = st.radio("Pilih Model Berbasis Pohon:", ["Random Forest", "Gradient Boosting"], horizontal=True)
+    importances = results[tree_model_choice]["model"].feature_importances_
+    
+    feat_df = pd.DataFrame({
+        "Fitur Inspeksi": FEATURE_COLS,
+        "Tingkat Kepentingan": importances
+    }).sort_values(by="Tingkat Kepentingan", ascending=True)
+    
+    fig_feat = px.bar(
+        feat_df.tail(15), x="Tingkat Kepentingan", y="Fitur Inspeksi",
+        orientation="h", title=f"Top 15 Fitur Paling Berpengaruh ({tree_model_choice})",
+        color="Tingkat Kepentingan", color_continuous_scale="Viridis"
     )
-    conn.commit()
-    conn.close()
+    st.plotly_chart(fig_feat, use_container_width=True)
 
-    return jsonify({
-        "message": "Telemetri IoT berhasil disimpan ke Cloud DB",
-        "data": {
-            "zone_code": zone_code,
-            "commodity": zone["commodity"],
-            "temperature": temp,
-            "soil_moisture": moisture,
-            "soil_ph": ph,
-            "light_lux": lux,
-            "irrigation_status": irrigation,
-            "recorded_at": now,
-        },
-    })
-
-
-@app.route("/api/stream/telemetry")
-@login_required
-def stream_telemetry():
-    """
-    DEMO MATERI KULIAH: DATA STREAMING (Server-Sent Events / SSE)
-    Mengalirkan paket telemetri sensor IoT secara real-time dari cloud ke browser.
-    """
-    def event_stream():
-        for _ in range(30):
-            conn = get_db_connection()
-            zones = conn.execute("SELECT * FROM farm_zones").fetchall()
-            if zones:
-                target = dict(random.choice(zones))
-                new_temp = round(max(18.0, min(37.0, target["temperature"] + random.uniform(-0.6, 0.7))), 1)
-                new_moisture = round(max(30.0, min(85.0, target["soil_moisture"] + random.uniform(-1.5, 1.4))), 1)
-                new_ph = round(max(5.2, min(7.4, target["soil_ph"] + random.uniform(-0.08, 0.08))), 2)
-                new_lux = max(15000, min(55000, target["light_lux"] + random.randint(-900, 950)))
-                irrigation = "IRIGASI AKTIF" if new_moisture < 45.0 else "AUTO-STANDBY"
-                now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-                conn.execute(
-                    """
-                    UPDATE farm_zones
-                    SET temperature = ?, soil_moisture = ?, soil_ph = ?, light_lux = ?, irrigation_status = ?, updated_at = ?
-                    WHERE zone_code = ?
-                    """,
-                    (new_temp, new_moisture, new_ph, new_lux, irrigation, now, target["zone_code"]),
+# TAB 5: Live Prediction Simulator
+with tab5:
+    st.subheader("Simulasi Prediksi Cacat Pelat Baja")
+    pred_model_name = st.selectbox("Pilih Model Prediksi:", list(results.keys()), key="pred_select")
+    
+    col_btn1, col_btn2 = st.columns([1, 3])
+    if "sample_input" not in st.session_state:
+        st.session_state.sample_input = df[FEATURE_COLS].iloc[0].to_dict()
+        
+    if col_btn1.button("🎲 Acak Sampel Pelat"):
+        rand_idx = np.random.randint(0, len(df))
+        st.session_state.sample_input = df[FEATURE_COLS].iloc[rand_idx].to_dict()
+        
+    with st.form("prediction_form"):
+        st.write("Sesuaikan parameter sensor inspeksi (menampilkan 9 parameter utama, sisanya menggunakan nilai sampel aktif):")
+        cols = st.columns(3)
+        updated_vals = st.session_state.sample_input.copy()
+        
+        for idx, feat in enumerate(FEATURE_COLS[:9]):
+            with cols[idx % 3]:
+                updated_vals[feat] = st.number_input(
+                    feat, value=float(updated_vals[feat]), format="%.4f"
                 )
-                conn.execute(
-                    """
-                    INSERT INTO sensor_logs (zone_code, commodity, temperature, soil_moisture, soil_ph, light_lux, recorded_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (target["zone_code"], target["commodity"], new_temp, new_moisture, new_ph, new_lux, now),
-                )
-                conn.commit()
-                conn.close()
-
-                payload = {
-                    "zone_code": target["zone_code"],
-                    "zone_name": target["zone_name"],
-                    "commodity": target["commodity"],
-                    "temperature": new_temp,
-                    "soil_moisture": new_moisture,
-                    "soil_ph": new_ph,
-                    "light_lux": new_lux,
-                    "irrigation_status": irrigation,
-                    "timestamp": now,
-                }
-                yield f"data: {json.dumps(payload)}\n\n"
-            else:
-                conn.close()
-            time.sleep(2.2)
-
-    return Response(stream_with_context(event_stream()), mimetype="text/event-stream")
-
-
-# ========================
-# 3. DEMO MATERI KULIAH: MAPREDUCE ANALYTICS
-# ========================
-@app.route("/api/mapreduce/run", methods=["GET"])
-@login_required
-def run_mapreduce():
-    conn = get_db_connection()
-    rows = conn.execute("SELECT * FROM sensor_logs ORDER BY id DESC LIMIT 200").fetchall()
-    conn.close()
-    records = [dict(r) for r in rows]
-    result = run_agriculture_mapreduce(records)
-    return jsonify(result)
-
-
-# ========================
-# 4. CLOUD STORAGE (AZURE BLOB / OBJECT STORAGE)
-# ========================
-@app.route("/api/storage/info", methods=["GET"])
-@login_required
-def storage_info():
-    return jsonify({
-        "provider": cloud_storage.get_provider_info(),
-        "files": cloud_storage.list_files(),
-    })
-
-
-@app.route("/api/storage/upload", methods=["POST"])
-@roles_required("admin", "agronomist")
-def storage_upload():
-    if "file" not in request.files:
-        return jsonify({"error": "File tidak ditemukan dalam request."}), 400
-    f = request.files["file"]
-    if not f.filename:
-        return jsonify({"error": "Pilih file terlebih dahulu."}), 400
-    category = request.form.get("category", "Foto Kondisi Lahan")
-    user = session["user"]
-    try:
-        meta = cloud_storage.save_file(f, uploaded_by=user["username"], category=category)
-        log_security_event(user["username"], user["role"], f"Upload objek ke Cloud Storage: {meta['blob_name']}", "SUCCESS")
-        return jsonify({"message": "File berhasil disimpan ke Cloud Storage!", "file": meta})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@app.route("/api/storage/download/<path:blob_name>", methods=["GET"])
-@login_required
-def storage_download(blob_name):
-    data = cloud_storage.get_file_bytes(blob_name)
-    if data is None:
-        return jsonify({"error": "File tidak ditemukan di Cloud Storage."}), 404
-    return send_file(
-        io.BytesIO(data),
-        as_attachment=True,
-        download_name=os.path.basename(blob_name),
-    )
-
-
-@app.route("/api/storage/delete/<path:blob_name>", methods=["DELETE"])
-@roles_required("admin")
-def storage_delete(blob_name):
-    cloud_storage.delete_file(blob_name)
-    user = session["user"]
-    log_security_event(user["username"], user["role"], f"Hapus objek dari Cloud Storage: {blob_name}", "SUCCESS")
-    return jsonify({"message": "Objek berhasil dihapus dari Cloud Storage."})
-
-
-# ========================
-# 5. CLOUD RESOURCE MANAGEMENT & AZURE STATUS
-# ========================
-@app.route("/api/resources", methods=["GET"])
-@login_required
-def get_resources():
-    conn = get_db_connection()
-    log_count = conn.execute("SELECT COUNT(*) FROM sensor_logs").fetchone()[0]
-    file_usage_kb = conn.execute("SELECT COALESCE(SUM(size_kb), 0) FROM cloud_files").fetchone()[0]
-    conn.close()
-
-    uptime_sec = int(time.time() - CLOUD_CLUSTER_STATE["start_time"])
-    instances = CLOUD_CLUSTER_STATE["active_instances"]
-    # Simulasi beban CPU & RAM proporsional terhadap jumlah instance (auto-scaling effect)
-    base_cpu = 46.0 / max(1, instances)
-    cpu_percent = round(min(92.0, base_cpu + random.uniform(3.5, 11.2)), 1)
-    ram_percent = round(min(88.0, (54.0 / max(1, instances)) + random.uniform(4.0, 9.5)), 1)
-
-    return jsonify({
-        "azure": {
-            "subscription": CLOUD_CLUSTER_STATE["subscription_name"],
-            "resource_group": CLOUD_CLUSTER_STATE["resource_group"],
-            "region": CLOUD_CLUSTER_STATE["region"],
-            "app_service_tier": CLOUD_CLUSTER_STATE["app_service_tier"],
-            "storage_provider": cloud_storage.get_provider_info()["provider"],
-            "azure_blob_live": cloud_storage.azure_enabled,
-            "runtime": f"Python {platform.python_version()} ({platform.system()})",
-        },
-        "metrics": {
-            "cpu_usage_percent": cpu_percent,
-            "ram_usage_percent": ram_percent,
-            "active_instances": instances,
-            "min_instances": CLOUD_CLUSTER_STATE["min_instances"],
-            "max_instances": CLOUD_CLUSTER_STATE["max_instances"],
-            "auto_scale_enabled": CLOUD_CLUSTER_STATE["auto_scale_enabled"],
-            "storage_used_mb": round(file_usage_kb / 1024 + 12.4, 2),
-            "storage_quota_mb": CLOUD_CLUSTER_STATE["storage_quota_mb"],
-            "total_telemetry_records": log_count,
-            "uptime_seconds": uptime_sec,
-            "api_latency_ms": random.randint(18, 42),
-        },
-    })
-
-
-@app.route("/api/resources/scale", methods=["POST"])
-@roles_required("admin")
-def scale_resources():
-    data = request.get_json(silent=True) or {}
-    action = data.get("action", "up")
-    curr = CLOUD_CLUSTER_STATE["active_instances"]
-    if action == "up" and curr < CLOUD_CLUSTER_STATE["max_instances"]:
-        CLOUD_CLUSTER_STATE["active_instances"] = curr + 1
-    elif action == "down" and curr > CLOUD_CLUSTER_STATE["min_instances"]:
-        CLOUD_CLUSTER_STATE["active_instances"] = curr - 1
-
-    user = session["user"]
-    log_security_event(
-        user["username"],
-        user["role"],
-        f"Scaling Cloud Instance ({action.upper()}) -> {CLOUD_CLUSTER_STATE['active_instances']} node aktif",
-        "SUCCESS",
-    )
-    return jsonify({
-        "message": f"Cluster berhasil di-scale menjadi {CLOUD_CLUSTER_STATE['active_instances']} instance aktif.",
-        "active_instances": CLOUD_CLUSTER_STATE["active_instances"],
-    })
-
-
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=True)
+        submit_pred = st.form_submit_button("🔍 Jalankan Klasifikasi Cacat")
+        
+    if submit_pred:
+        input_df = pd.DataFrame([updated_vals])[FEATURE_COLS]
+        input_scaled = scaler.transform(input_df)
+        chosen_model = results[pred_model_name]["model"]
+        
+        pred_idx = chosen_model.predict(input_scaled)[0]
+        pred_probs = chosen_model.predict_proba(input_scaled)[0]
+        
+        st.success(f"Hasil Deteksi Cacat: **{TARGET_COLS[pred_idx]}** (Keyakinan: **{pred_probs[pred_idx]*100:.2f}%**)")
+        
+        prob_df = pd.DataFrame({
+            "Kelas Cacat": TARGET_COLS,
+            "Probabilitas (%)": np.round(pred_probs * 100, 2)
+        }).sort_values(by="Probabilitas (%)", ascending=False)
+        
+        fig_prob = px.bar(
+            prob_df, x="Kelas Cacat", y="Probabilitas (%)",
+            text="Probabilitas (%)", title="Distribusi Probabilitas Prediksi"
+        )
+        st.plotly_chart(fig_prob, use_container_width=True)
