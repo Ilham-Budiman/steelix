@@ -459,13 +459,14 @@ with st.sidebar:
         "Pilih dataset yang digunakan:",
         ["Data Kalibrasi Siap Pakai (700 Sampel)", "Unggah File Kaggle (faults.csv)"],
         index=0,
+        key="sb_source_choice",
     )
 
     df_active = load_default_dataset()
     source_badge = "Data Kalibrasi UCI (700 Pelat)"
 
     if source_choice == "Unggah File Kaggle (faults.csv)":
-        up_file = st.file_uploader("Pilih file faults.csv", type=["csv", "txt"])
+        up_file = st.file_uploader("Pilih file faults.csv", type=["csv", "txt"], key="sb_uploader")
         if up_file is not None:
             try:
                 df_active = parse_steel_plates_df(pd.read_csv(up_file))
@@ -482,7 +483,7 @@ with st.sidebar:
     )
 
     st.download_button(
-        label="Simpan Dataset Aktif (.csv)",
+        label="⬇Simpan Dataset Aktif (.csv)",
         data=df_active[FEATURE_COLS + TARGET_COLS].to_csv(index=False).encode("utf-8"),
         file_name="faults.csv",
         mime="text/csv",
@@ -491,12 +492,12 @@ with st.sidebar:
 
     st.divider()
     st.markdown("### 2. Pengaturan Model (Opsional)")
-    test_ratio = st.slider("Porsi Data Uji (%)", 15, 35, 20, 5) / 100.0
+    test_ratio = st.slider("Porsi Data Uji (%)", 15, 35, 20, 5, key="sb_test_ratio") / 100.0
 
     with st.expander("Sesuaikan Parameter Algoritma"):
-        svm_c = st.select_slider("SVM Regularization (C)", options=[0.5, 1.0, 2.0, 5.0], value=2.0)
-        rf_trees = st.slider("Random Forest (Jumlah Trees)", 50, 250, 150, 25)
-        gb_trees = st.slider("Gradient Boosting (Stages)", 50, 200, 120, 10)
+        svm_c = st.select_slider("SVM Regularization (C)", options=[0.5, 1.0, 2.0, 5.0], value=2.0, key="sb_svm_c")
+        rf_trees = st.slider("Random Forest (Jumlah Trees)", 50, 250, 150, 25, key="sb_rf_trees")
+        gb_trees = st.slider("Gradient Boosting (Stages)", 50, 200, 120, 10, key="sb_gb_trees")
 
 
 # ==============================================================================
@@ -515,7 +516,7 @@ best_bacc = summary_df.iloc[0]["Balanced Accuracy"]
 # ==============================================================================
 st.markdown(
     """
-    <div class="hero-banner">
+    <div class="hero-banner notranslate" translate="no">
         <div class="hero-pill">MANUFACTURING QUALITY CONTROL • UCI STEEL PLATES FAULTS</div>
         <h1 class="hero-title">Sistem Klasifikasi Cacat Produk Pelat Baja</h1>
         <p class="hero-desc">
@@ -663,7 +664,7 @@ with tab_data:
             height=375,
         )
         fig_bar.update_traces(textposition="outside")
-        st.plotly_chart(fig_bar, use_container_width=True)
+        st.plotly_chart(fig_bar, use_container_width=True, key="chart_dist_bar")
 
     with c_right:
         fig_donut = px.pie(
@@ -680,7 +681,7 @@ with tab_data:
             paper_bgcolor="rgba(17, 24, 39, 0.85)",
             height=375,
         )
-        st.plotly_chart(fig_donut, use_container_width=True)
+        st.plotly_chart(fig_donut, use_container_width=True, key="chart_dist_donut")
 
     with st.expander("Lihat Tabel Contoh Data & Penjelasan Kelompok Fitur"):
         st.markdown("#### 4 Kelompok Utama Fitur Inspeksi")
@@ -725,7 +726,7 @@ with tab_model:
             height=405,
         )
         fig_comp.update_traces(texttemplate="%{text:.3f}", textposition="outside")
-        st.plotly_chart(fig_comp, use_container_width=True)
+        st.plotly_chart(fig_comp, use_container_width=True, key="chart_model_comp")
 
     with m_col2:
         fig_f1_cls = px.bar(
@@ -744,7 +745,7 @@ with tab_model:
             yaxis_range=[0, 1.12],
             height=405,
         )
-        st.plotly_chart(fig_f1_cls, use_container_width=True)
+        st.plotly_chart(fig_f1_cls, use_container_width=True, key="chart_f1_class")
 
 # ------------------------------------------------------------------------------
 # TAB 3: CONFUSION MATRIX 7x7 & ANALISIS FITUR PENTING
@@ -758,12 +759,14 @@ with tab_cm_feat:
             "Pilih Model yang Ingin Dianalisis:",
             ["Random Forest", "Gradient Boosting", "SVM"],
             index=0,
+            key="cm_selected_model",
         )
     with sel_col2:
         display_mode = st.radio(
             "Tampilan Angka Confusion Matrix:",
             ["Persentase Recall (%)", "Jumlah Sampel"],
             horizontal=True,
+            key="cm_display_mode",
         )
 
     cm_col, fi_col = st.columns([1.15, 1])
@@ -801,7 +804,7 @@ with tab_cm_feat:
             paper_bgcolor="rgba(17, 24, 39, 0.85)",
             height=455,
         )
-        st.plotly_chart(fig_cm, use_container_width=True)
+        st.plotly_chart(fig_cm, use_container_width=True, key="chart_cm")
 
     with fi_col:
         imp_vals = results[selected_model]["importances"]
@@ -826,7 +829,7 @@ with tab_cm_feat:
             coloraxis_showscale=False,
             height=455,
         )
-        st.plotly_chart(fig_fi, use_container_width=True)
+        st.plotly_chart(fig_fi, use_container_width=True, key="chart_fi")
 
     with st.expander("Lihat Tabel Precision, Recall & F1 per Kelas"):
         st.dataframe(
@@ -851,6 +854,7 @@ with tab_sim:
             "Contoh 4: Bumps (Tonjolan Fisik pada Pelat Tebal A300)",
             "Custom (Nilai Tengah Dataset)",
         ],
+        key="sim_preset",
     )
 
     sample = df_active[FEATURE_COLS].median().to_dict()
@@ -883,19 +887,20 @@ with tab_sim:
 
     in1, in2, in3 = st.columns(3)
     with in1:
-        p_area = st.number_input("Luas Cacat (Pixels_Areas)", 10, 50000, int(sample["Pixels_Areas"]), step=50)
-        p_thick = st.slider("Ketebalan Pelat (mm)", 40, 300, int(sample["Steel_Plate_Thickness"]))
+        p_area = st.number_input("Luas Cacat (Pixels_Areas)", 10, 50000, int(sample["Pixels_Areas"]), step=50, key="sim_area")
+        p_thick = st.slider("Ketebalan Pelat (mm)", 40, 300, int(sample["Steel_Plate_Thickness"]), key="sim_thick")
     with in2:
         p_steel = st.radio(
             "Jenis Baja",
             ["TypeOfSteel_A300", "TypeOfSteel_A400"],
             index=0 if sample["TypeOfSteel_A300"] == 1 else 1,
             horizontal=True,
+            key="sim_steel",
         )
-        p_orient = st.slider("Arah Orientasi (Orientation_Index)", -0.95, 0.95, float(sample["Orientation_Index"]), step=0.02)
+        p_orient = st.slider("Arah Orientasi (Orientation_Index)", -0.95, 0.95, float(sample["Orientation_Index"]), step=0.02, key="sim_orient")
     with in3:
-        p_out_x = st.slider("Rasio Lebar Cacat (Outside_X_Index)", 0.001, 0.450, float(sample["Outside_X_Index"]), step=0.002)
-        p_lum = st.slider("Indeks Kecerahan (Luminosity_Index)", -0.55, 0.25, float(sample["Luminosity_Index"]), step=0.01)
+        p_out_x = st.slider("Rasio Lebar Cacat (Outside_X_Index)", 0.001, 0.450, float(sample["Outside_X_Index"]), step=0.002, key="sim_out_x")
+        p_lum = st.slider("Indeks Kecerahan (Luminosity_Index)", -0.55, 0.25, float(sample["Luminosity_Index"]), step=0.01, key="sim_lum")
 
     sample["Pixels_Areas"] = p_area
     sample["LogOfAreas"] = float(np.log10(max(1, p_area)))
@@ -972,7 +977,4 @@ with tab_sim:
             height=335,
         )
         fig_prob.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
-        st.plotly_chart(fig_prob, use_container_width=True)
-```[cite: 23]
-
-Jika Anda juga membutuhkan `requirements.txt` atau `README.md` versi bersih tanpa emoji, beri tahu saja agar saya tampilkan.
+        st.plotly_chart(fig_prob, use_container_width=True, key="chart_sim_prob")
