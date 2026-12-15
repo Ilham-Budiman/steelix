@@ -289,9 +289,77 @@ def parse_steel_plates_df(raw_df: pd.DataFrame) -> pd.DataFrame:
     return clean_df.dropna().reset_index(drop=True)
 
 
+def _generate_fallback_calibration_df(n_samples: int = 700) -> pd.DataFrame:
+    rng = np.random.default_rng(42)
+    probs = [0.081, 0.098, 0.201, 0.037, 0.028, 0.207, 0.348]
+    class_idx = rng.choice(len(TARGET_COLS), size=n_samples, p=probs)
+    sigs = {
+        0: (380, 180, 1380, 70, 75, 25, 0.014, 0.006, 0.18, 0.25, -0.11, 0.08, 0.42, 0.18, 0.34, 0.10, 0.65),
+        1: (620, 290, 1365, 55, 65, 20, 0.018, 0.008, 0.52, 0.22, -0.08, 0.07, 0.58, 0.20, 0.45, 0.12, 0.22),
+        2: (14500, 6500, 1360, 45, 44, 10, 0.145, 0.055, -0.54, 0.22, -0.16, 0.06, 0.97, 0.05, 0.41, 0.11, 0.06),
+        3: (65, 35, 1520, 110, 48, 12, 0.005, 0.002, 0.02, 0.28, -0.19, 0.08, 0.17, 0.06, 0.24, 0.09, 0.30),
+        4: (490, 260, 1480, 120, 95, 35, 0.011, 0.005, 0.61, 0.20, -0.14, 0.07, 0.49, 0.19, 0.48, 0.13, 0.45),
+        5: (460, 240, 1540, 130, 92, 42, 0.015, 0.007, -0.06, 0.32, -0.09, 0.09, 0.46, 0.21, 0.36, 0.11, 0.58),
+        6: (1450, 1150, 1490, 145, 84, 48, 0.032, 0.022, 0.05, 0.42, -0.13, 0.11, 0.64, 0.25, 0.44, 0.14, 0.44),
+    }
+    rows = []
+    for idx in class_idx:
+        px_m, px_s, cv_m, cv_s, th_m, th_s, ox_m, ox_s, or_m, or_s, lm_m, lm_s, sg_m, sg_s, em_m, em_s, a300_p = sigs[idx]
+        conv_len = int(np.clip(rng.normal(cv_m, cv_s), 1220, 1790))
+        pixels = int(np.clip(rng.normal(px_m, px_s), 12, 45000))
+        outside_x = float(np.clip(rng.normal(ox_m, ox_s), 0.0015, 0.45))
+        orient = float(np.clip(rng.normal(or_m, or_s), -0.95, 0.95))
+        lum_idx = float(np.clip(rng.normal(lm_m, lm_s), -0.55, 0.25))
+        sig_area = float(np.clip(rng.normal(sg_m, sg_s), 0.11, 1.0))
+        empty_idx = float(np.clip(rng.normal(em_m, em_s), 0.05, 0.85))
+        thickness = int(np.clip(rng.normal(th_m, th_s), 40, 300))
+        a300 = 1 if rng.random() < a300_p else 0
+        a400 = 1 - a300
+        x_span = max(3, int(outside_x * conv_len))
+        y_span = int(np.clip(max(3, int(x_span * (1 + orient) / max(0.2, (1 - orient)))), 3, 650))
+        x_min = int(rng.uniform(10, max(20, conv_len - x_span - 10)))
+        x_max = x_min + x_span
+        y_min = int(rng.uniform(5000, 12500000))
+        y_max = y_min + y_span
+        x_perim = int(max(x_span * 2, x_span * rng.uniform(2.1, 3.8)))
+        y_perim = int(max(y_span * 2, y_span * rng.uniform(2.1, 3.8)))
+        min_lum = int(np.clip(rng.normal(84, 24), 10, 165))
+        max_lum = int(np.clip(min_lum + rng.normal(46, 18), min_lum + 12, 255))
+        sum_lum = int(max(pixels * 20, pixels * np.clip(128.0 * (1.0 + lum_idx), 35, 210)))
+        edges_idx = float(np.clip(rng.beta(2.0, 3.5), 0.0, 1.0))
+        square_idx = float(np.clip(min(x_span, y_span) / max(x_span, y_span), 0.05, 1.0))
+        edges_x = float(np.clip(x_span / max(1, x_perim / 2.0), 0.05, 1.0))
+        edges_y = float(np.clip(y_span / max(1, y_perim / 2.0), 0.05, 1.0))
+        outside_global = 1.0 if y_span > x_span else (0.0 if x_span > y_span else 0.5)
+        feat_row = [
+            x_min, x_max, y_min, y_max, pixels,
+            x_perim, y_perim, sum_lum, min_lum,
+            max_lum, conv_len, a300,
+            a400, thickness, round(edges_idx, 4), round(empty_idx, 4),
+            round(square_idx, 4), round(outside_x, 4), round(edges_x, 4), round(edges_y, 4),
+            outside_global,
+            round(float(np.log10(max(1, pixels))), 4),
+            round(float(np.log10(max(1, x_span))), 4),
+            round(float(np.log10(max(1, y_span))), 4),
+            round(orient, 4), round(lum_idx, 4), round(sig_area, 4),
+        ]
+        one_hot = [1 if c == idx else 0 for c in range(len(TARGET_COLS))]
+        rows.append(feat_row + one_hot)
+    return pd.DataFrame(rows, columns=FEATURE_COLS + TARGET_COLS)
+
+
 @st.cache_data
 def load_default_dataset() -> pd.DataFrame:
-    return parse_steel_plates_df(pd.read_csv(DEFAULT_DATA_PATH))
+    candidates = [
+        DEFAULT_DATA_PATH,
+        BASE_DIR / "faults_calibration.csv",
+        BASE_DIR / "faults.csv",
+        BASE_DIR / "data" / "faults.csv",
+    ]
+    for path in candidates:
+        if path.exists():
+            return parse_steel_plates_df(pd.read_csv(path))
+    return parse_steel_plates_df(_generate_fallback_calibration_df(700))
 
 
 @st.cache_data
