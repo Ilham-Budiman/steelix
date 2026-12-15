@@ -18,7 +18,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
 # ==============================================================================
-# 1. KONFIGURASI HALAMAN & GAYA UI/UX PROFESIONAL (CLEAN LIGHT INDUSTRIAL)
+# 1. KONFIGURASI HALAMAN & GAYA UI/UX DARK PROFESIONAL (MIDNIGHT SLATE + CYAN)
 # ==============================================================================
 st.set_page_config(
     page_title="SteelSight QC | Klasifikasi Cacat Produk Pelat Baja",
@@ -33,128 +33,140 @@ DEFAULT_DATA_PATH = BASE_DIR / "data" / "faults_calibration.csv"
 st.markdown(
     """
     <style>
-    /* Latar Utama Bersih & Cerah */
+    /* Kanvas Utama Obsidian Deep Slate */
     .stApp {
-        background-color: #F4F7FB;
-        color: #0F172A;
+        background: radial-gradient(circle at top right, #0F172A 0%, #090D16 55%, #070A12 100%);
+        color: #F8FAFC;
     }
 
-    /* Sidebar Bersih dengan Garis Pemisah Halus */
+    /* Sidebar Berlapis dengan Aksen Garis Cyan Halus */
     section[data-testid="stSidebar"] {
-        background-color: #FFFFFF;
-        border-right: 1px solid #E2E8F0;
+        background-color: #0E1525;
+        border-right: 1px solid rgba(56, 189, 248, 0.18);
     }
 
-    /* Hero Header Eksekutif */
+    /* Hero Banner dengan Gradien Midnight Indigo -> Deep Teal */
     .hero-banner {
-        background: linear-gradient(120deg, #0F172A 0%, #1E3A8A 55%, #0284C7 100%);
+        background: linear-gradient(125deg, #0F172A 0%, #162447 48%, #0E4D64 100%);
+        border: 1px solid rgba(6, 182, 212, 0.38);
         border-radius: 16px;
-        padding: 1.6rem 2rem;
-        color: #FFFFFF;
+        padding: 1.65rem 2rem;
         margin-bottom: 1.2rem;
-        box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14);
+        box-shadow: 0 12px 32px rgba(2, 6, 23, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
     .hero-pill {
         display: inline-block;
-        background: rgba(255, 255, 255, 0.16);
-        border: 1px solid rgba(255, 255, 255, 0.28);
-        color: #E0F2FE;
-        font-size: 0.76rem;
+        background: rgba(6, 182, 212, 0.16);
+        border: 1px solid rgba(34, 211, 238, 0.45);
+        color: #67E8F9;
+        font-size: 0.75rem;
         font-weight: 700;
-        padding: 0.25rem 0.75rem;
+        padding: 0.25rem 0.8rem;
         border-radius: 999px;
-        letter-spacing: 0.05em;
+        letter-spacing: 0.06em;
         margin-bottom: 0.55rem;
     }
     .hero-title {
-        font-size: 1.85rem;
+        font-size: 1.9rem;
         font-weight: 800;
         margin: 0;
         line-height: 1.2;
-        color: #FFFFFF;
+        background: linear-gradient(90deg, #FFFFFF 0%, #BAE6FD 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
     }
     .hero-desc {
         font-size: 0.96rem;
-        color: #E2E8F0;
+        color: #CBD5E1;
         margin: 0.5rem 0 0 0;
         max-width: 860px;
         line-height: 1.55;
     }
 
-    /* Kartu Alur Kerja (Workflow Guide Strip) */
+    /* Kartu Alur Kerja 3 Langkah (Layered Elevated Surface) */
     .step-card {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-left: 4px solid #0284C7;
+        background: linear-gradient(180deg, #131C31 0%, #0F172A 100%);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-left: 4px solid #06B6D4;
         border-radius: 12px;
-        padding: 0.9rem 1.1rem;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+        padding: 0.95rem 1.15rem;
+        box-shadow: 0 6px 18px rgba(2, 6, 23, 0.35);
         height: 100%;
     }
     .step-num {
-        color: #0284C7;
+        color: #22D3EE;
         font-size: 0.75rem;
         font-weight: 800;
         text-transform: uppercase;
         letter-spacing: 0.06em;
     }
     .step-title {
-        color: #0F172A;
+        color: #F8FAFC;
         font-size: 0.98rem;
         font-weight: 700;
-        margin: 0.15rem 0;
+        margin: 0.18rem 0;
     }
     .step-text {
-        color: #475569;
+        color: #94A3B8;
         font-size: 0.83rem;
         margin: 0;
-        line-height: 1.4;
+        line-height: 1.45;
     }
 
-    /* Kartu KPI Putih dengan Aksen Warna */
+    /* Kartu KPI dengan Glow Aksen Berbeda per Metrik */
     .kpi-box {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
+        background: linear-gradient(160deg, #151F36 0%, #0F172A 100%);
+        border: 1px solid rgba(148, 163, 184, 0.18);
         border-radius: 14px;
-        padding: 1.05rem 1.25rem;
-        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+        padding: 1.1rem 1.3rem;
+        box-shadow: 0 8px 20px rgba(2, 6, 23, 0.4);
     }
     .kpi-top {
-        color: #64748B;
+        color: #94A3B8;
         font-size: 0.78rem;
         font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.05em;
     }
     .kpi-num {
-        color: #0F172A;
-        font-size: 1.7rem;
+        color: #F8FAFC;
+        font-size: 1.72rem;
         font-weight: 800;
-        margin: 0.2rem 0;
+        margin: 0.22rem 0;
     }
     .kpi-foot {
         font-size: 0.82rem;
         font-weight: 600;
     }
 
-    /* Kartu Section Putih */
-    .section-card {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-radius: 14px;
-        padding: 1.25rem 1.4rem;
-        margin-bottom: 1rem;
-        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
-    }
-
     /* Kartu SOP Hasil Diagnosis */
     .sop-card {
-        background: linear-gradient(135deg, #F0F9FF 0%, #ECFDF5 100%);
-        border: 1px solid #BAE6FD;
-        border-left: 5px solid #0284C7;
+        background: linear-gradient(135deg, rgba(6, 182, 212, 0.12) 0%, rgba(16, 185, 129, 0.10) 100%);
+        border: 1px solid rgba(34, 211, 238, 0.35);
+        border-left: 5px solid #10B981;
         border-radius: 12px;
         padding: 1.15rem 1.35rem;
         margin-top: 0.75rem;
+    }
+
+    /* Styling Tab Bar agar Lebih Tegas */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 8px;
+        background-color: #0E1525;
+        padding: 6px;
+        border-radius: 12px;
+        border: 1px solid rgba(148, 163, 184, 0.15);
+    }
+    .stTabs [data-baseweb="tab"] {
+        border-radius: 8px;
+        padding: 8px 16px;
+        color: #94A3B8;
+        font-weight: 600;
+    }
+    .stTabs [aria-selected="true"] {
+        background: linear-gradient(90deg, rgba(6, 182, 212, 0.22), rgba(16, 185, 129, 0.18)) !important;
+        color: #67E8F9 !important;
+        border: 1px solid rgba(34, 211, 238, 0.35) !important;
     }
     </style>
     """,
@@ -162,7 +174,7 @@ st.markdown(
 )
 
 # ==============================================================================
-# 2. METADATA DOMAIN MANUFAKTUR & DATASET UCI
+# 2. METADATA DOMAIN MANUFAKTUR & PALET WARNA DARK LUMINOUS
 # ==============================================================================
 FEATURE_COLS = [
     "X_Minimum", "X_Maximum", "Y_Minimum", "Y_Maximum", "Pixels_Areas",
@@ -179,15 +191,15 @@ TARGET_COLS = [
     "Dirtiness", "Bumps", "Other_Faults"
 ]
 
-# Palet warna cerah, kontras, dan harmonis untuk 7 kelas cacat
+# Palet warna cerah bercahaya (luminous) yang kontras di atas latar gelap
 CLASS_COLORS = {
-    "Pastry": "#D97706",       # Amber Gold
-    "Z_Scratch": "#0284C7",    # Ocean Blue
-    "K_Scatch": "#E11D48",     # Crimson Rose
-    "Stains": "#7C3AED",       # Royal Violet
-    "Dirtiness": "#059669",    # Emerald Green
-    "Bumps": "#EA580C",        # Vibrant Orange
-    "Other_Faults": "#475569", # Slate Gray
+    "Pastry": "#FBBF24",       # Luminous Gold
+    "Z_Scratch": "#22D3EE",    # Electric Cyan
+    "K_Scatch": "#FB7185",     # Neon Coral Rose
+    "Stains": "#A78BFA",       # Soft Violet
+    "Dirtiness": "#34D399",    # Emerald Mint
+    "Bumps": "#FB923C",        # Warm Tangerine
+    "Other_Faults": "#94A3B8", # Cool Silver Slate
 }
 
 FAULT_INFO = {
@@ -431,7 +443,7 @@ best_f1 = summary_df.iloc[0]["Macro F1-Score"]
 best_bacc = summary_df.iloc[0]["Balanced Accuracy"]
 
 # ==============================================================================
-# 6. HEADER UTAMA & PANDUAN ALUR 3 LANGKAH (AGAR MUDAH DIPAHAMI)
+# 6. HEADER UTAMA & PANDUAN ALUR 3 LANGKAH
 # ==============================================================================
 st.markdown(
     """
@@ -447,13 +459,13 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Strip panduan alur penggunaan agar pengguna tidak bingung
+# Strip panduan alur penggunaan agar pengguna langsung paham
 g1, g2, g3 = st.columns(3)
 with g1:
     st.markdown(
         """
-        <div class="step-card">
-            <div class="step-num">Langkah 1 • Data</div>
+        <div class="step-card" style="border-left-color: #22D3EE;">
+            <div class="step-num" style="color: #22D3EE;">Langkah 1 • Data</div>
             <div class="step-title">Cek Sebaran Cacat</div>
             <p class="step-text">Lihat jumlah sampel tiap cacat pada tab pertama untuk memahami data inspeksi pabrik.</p>
         </div>
@@ -463,8 +475,8 @@ with g1:
 with g2:
     st.markdown(
         """
-        <div class="step-card" style="border-left-color: #0D9488;">
-            <div class="step-num" style="color: #0D9488;">Langkah 2 • Evaluasi Model</div>
+        <div class="step-card" style="border-left-color: #34D399;">
+            <div class="step-num" style="color: #34D399;">Langkah 2 • Evaluasi Model</div>
             <div class="step-title">Bandingkan Akurasi &amp; Error</div>
             <p class="step-text">Tinjau skor <b>Macro F1</b>, <b>Balanced Accuracy</b>, <b>Confusion Matrix</b>, dan fitur terpenting.</p>
         </div>
@@ -474,8 +486,8 @@ with g2:
 with g3:
     st.markdown(
         """
-        <div class="step-card" style="border-left-color: #D97706;">
-            <div class="step-num" style="color: #D97706;">Langkah 3 • Simulasi QC</div>
+        <div class="step-card" style="border-left-color: #FBBF24;">
+            <div class="step-num" style="color: #FBBF24;">Langkah 3 • Simulasi QC</div>
             <div class="step-title">Uji Prediksi Langsung</div>
             <p class="step-text">Pilih contoh profil cacat di tab terakhir untuk melihat hasil diagnosis dan saran tindakan.</p>
         </div>
@@ -485,15 +497,15 @@ with g3:
 
 st.write("")
 
-# 4 Kartu KPI Utama
+# 4 Kartu KPI Utama dengan Aksen Warna Kontras
 k1, k2, k3, k4 = st.columns(4)
 with k1:
     st.markdown(
         f"""
-        <div class="kpi-box">
+        <div class="kpi-box" style="border-top: 3px solid #22D3EE;">
             <div class="kpi-top">Dataset Aktif</div>
             <div class="kpi-num">{len(df_active):,} Pelat</div>
-            <div class="kpi-foot" style="color:#0284C7;">27 Fitur • 7 Kelas Cacat</div>
+            <div class="kpi-foot" style="color:#22D3EE;">27 Fitur • 7 Kelas Cacat</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -501,10 +513,10 @@ with k1:
 with k2:
     st.markdown(
         f"""
-        <div class="kpi-box">
+        <div class="kpi-box" style="border-top: 3px solid #34D399;">
             <div class="kpi-top">Algoritma Terbaik</div>
             <div class="kpi-num">{best_algo}</div>
-            <div class="kpi-foot" style="color:#0D9488;">Diuji pada {len(X_test)} sampel</div>
+            <div class="kpi-foot" style="color:#34D399;">Diuji pada {len(X_test)} sampel</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -512,10 +524,10 @@ with k2:
 with k3:
     st.markdown(
         f"""
-        <div class="kpi-box">
+        <div class="kpi-box" style="border-top: 3px solid #FBBF24;">
             <div class="kpi-top">Macro F1-Score</div>
             <div class="kpi-num">{best_f1:.3f}</div>
-            <div class="kpi-foot" style="color:#D97706;">Adil untuk cacat minoritas</div>
+            <div class="kpi-foot" style="color:#FBBF24;">Adil untuk cacat minoritas</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -523,10 +535,10 @@ with k3:
 with k4:
     st.markdown(
         f"""
-        <div class="kpi-box">
+        <div class="kpi-box" style="border-top: 3px solid #A78BFA;">
             <div class="kpi-top">Balanced Accuracy</div>
             <div class="kpi-num">{best_bacc:.3f}</div>
-            <div class="kpi-foot" style="color:#7C3AED;">Rata-rata recall 7 kelas</div>
+            <div class="kpi-foot" style="color:#A78BFA;">Rata-rata recall 7 kelas</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -576,11 +588,11 @@ with tab_data:
             title="Jumlah Sampel per Kategori Cacat",
         )
         fig_bar.update_layout(
-            template="plotly_white",
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
+            template="plotly_dark",
+            paper_bgcolor="rgba(17, 24, 39, 0.85)",
+            plot_bgcolor="rgba(15, 23, 42, 0.65)",
             showlegend=False,
-            height=370,
+            height=375,
         )
         fig_bar.update_traces(textposition="outside")
         st.plotly_chart(fig_bar, use_container_width=True)
@@ -592,13 +604,13 @@ with tab_data:
             values="Jumlah Pelat",
             color="Jenis Cacat",
             color_discrete_map=CLASS_COLORS,
-            hole=0.5,
+            hole=0.52,
             title="Persentase Tiap Jenis Cacat",
         )
         fig_donut.update_layout(
-            template="plotly_white",
-            paper_bgcolor="#FFFFFF",
-            height=370,
+            template="plotly_dark",
+            paper_bgcolor="rgba(17, 24, 39, 0.85)",
+            height=375,
         )
         st.plotly_chart(fig_donut, use_container_width=True)
 
@@ -634,15 +646,15 @@ with tab_model:
             color="Metrik",
             barmode="group",
             text="Nilai Skor",
-            color_discrete_sequence=["#0284C7", "#0D9488", "#D97706"],
+            color_discrete_sequence=["#22D3EE", "#34D399", "#FBBF24"],
             title="Perbandingan Skor Utama Antar Algoritma",
         )
         fig_comp.update_layout(
-            template="plotly_white",
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
-            yaxis_range=[0, 1.1],
-            height=400,
+            template="plotly_dark",
+            paper_bgcolor="rgba(17, 24, 39, 0.85)",
+            plot_bgcolor="rgba(15, 23, 42, 0.65)",
+            yaxis_range=[0, 1.12],
+            height=405,
         )
         fig_comp.update_traces(texttemplate="%{text:.3f}", textposition="outside")
         st.plotly_chart(fig_comp, use_container_width=True)
@@ -654,15 +666,15 @@ with tab_model:
             y="F1-Score",
             color="Algoritma",
             barmode="group",
-            color_discrete_sequence=["#7C3AED", "#0284C7", "#0D9488"],
+            color_discrete_sequence=["#A78BFA", "#22D3EE", "#34D399"],
             title="Ketepatan Deteksi (F1-Score) pada Setiap Jenis Cacat",
         )
         fig_f1_cls.update_layout(
-            template="plotly_white",
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
-            yaxis_range=[0, 1.1],
-            height=400,
+            template="plotly_dark",
+            paper_bgcolor="rgba(17, 24, 39, 0.85)",
+            plot_bgcolor="rgba(15, 23, 42, 0.65)",
+            yaxis_range=[0, 1.12],
+            height=405,
         )
         st.plotly_chart(fig_f1_cls, use_container_width=True)
 
@@ -705,7 +717,7 @@ with tab_cm_feat:
                 z=cm_val,
                 x=TARGET_COLS,
                 y=TARGET_COLS,
-                colorscale="Blues",
+                colorscale="Tealgrn",
                 zmin=0,
                 zmax=z_max,
                 texttemplate=txt_tpl,
@@ -717,9 +729,9 @@ with tab_cm_feat:
             xaxis_title="Prediksi Model",
             yaxis_title="Kondisi Aktual",
             yaxis_autorange="reversed",
-            template="plotly_white",
-            paper_bgcolor="#FFFFFF",
-            height=450,
+            template="plotly_dark",
+            paper_bgcolor="rgba(17, 24, 39, 0.85)",
+            height=455,
         )
         st.plotly_chart(fig_cm, use_container_width=True)
 
@@ -736,15 +748,15 @@ with tab_cm_feat:
             y="Fitur Sensor",
             orientation="h",
             color="Skor Pengaruh",
-            color_continuous_scale="Teal",
+            color_continuous_scale="Bluyl",
             title=f"Top 12 Fitur Sensor Terpenting ({selected_model})",
         )
         fig_fi.update_layout(
-            template="plotly_white",
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
+            template="plotly_dark",
+            paper_bgcolor="rgba(17, 24, 39, 0.85)",
+            plot_bgcolor="rgba(15, 23, 42, 0.65)",
             coloraxis_showscale=False,
-            height=450,
+            height=455,
         )
         st.plotly_chart(fig_fi, use_container_width=True)
 
@@ -853,13 +865,13 @@ with tab_sim:
         st.markdown(
             f"""
             <div class="sop-card">
-                <div style="font-size:0.78rem; font-weight:800; color:#0284C7; letter-spacing:0.05em;">
+                <div style="font-size:0.78rem; font-weight:800; color:#34D399; letter-spacing:0.06em;">
                     STATUS: {info['status']}
                 </div>
-                <p style="margin:0.4rem 0; color:#0F172A; font-size:0.92rem;">
+                <p style="margin:0.45rem 0; color:#F1F5F9; font-size:0.92rem;">
                     <b>Karakteristik Cacat:</b> {info['ringkas']}
                 </p>
-                <p style="margin:0.4rem 0 0 0; color:#065F46; font-size:0.92rem;">
+                <p style="margin:0.45rem 0 0 0; color:#67E8F9; font-size:0.92rem;">
                     <b>Rekomendasi Tindakan QC:</b> {info['tindakan']}
                 </p>
             </div>
@@ -884,12 +896,12 @@ with tab_sim:
             title=f"Tingkat Keyakinan Prediksi ({best_algo})",
         )
         fig_prob.update_layout(
-            template="plotly_white",
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
+            template="plotly_dark",
+            paper_bgcolor="rgba(17, 24, 39, 0.85)",
+            plot_bgcolor="rgba(15, 23, 42, 0.65)",
             showlegend=False,
-            xaxis_range=[0, 110],
-            height=330,
+            xaxis_range=[0, 112],
+            height=335,
         )
         fig_prob.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
         st.plotly_chart(fig_prob, use_container_width=True)
