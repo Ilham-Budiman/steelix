@@ -21,8 +21,8 @@ from sklearn.svm import SVC
 # 1. KONFIGURASI HALAMAN & GAYA UI/UX DARK PROFESIONAL (MIDNIGHT SLATE + CYAN)
 # ==============================================================================
 st.set_page_config(
-    page_title="SteelSight QC | Klasifikasi Cacat Produk Pelat Baja",
-    page_icon="🛡️",
+    page_title="Steelix | Klasifikasi Cacat Produk Pelat Baja",
+    page_icon=None,
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -450,11 +450,11 @@ def train_models(
 # 4. SIDEBAR TERSTRUKTUR (KONTROL DATA & PARAMETER RINGKAS)
 # ==============================================================================
 with st.sidebar:
-    st.markdown("## 🛡️ SteelSight QC")
+    st.markdown("## Steelix")
     st.caption("Panel Kontrol Data & Model Machine Learning")
     st.divider()
 
-    st.markdown("### 📂 1. Sumber Data Inspeksi")
+    st.markdown("### 1. Sumber Data Inspeksi")
     source_choice = st.radio(
         "Pilih dataset yang digunakan:",
         ["Data Kalibrasi Siap Pakai (700 Sampel)", "Unggah File Kaggle (faults.csv)"],
@@ -477,12 +477,12 @@ with st.sidebar:
             st.info("Unggah file `faults.csv` dari Kaggle, atau gunakan data siap pakai.")
 
     st.markdown(
-        "🔗 [Download Dataset Asli di Kaggle]"
+        "[Download Dataset Asli di Kaggle]"
         "(https://www.kaggle.com/datasets/uciml/faulty-steel-plates)"
     )
 
     st.download_button(
-        label="⬇️ Simpan Dataset Aktif (.csv)",
+        label="Simpan Dataset Aktif (.csv)",
         data=df_active[FEATURE_COLS + TARGET_COLS].to_csv(index=False).encode("utf-8"),
         file_name="faults.csv",
         mime="text/csv",
@@ -490,7 +490,7 @@ with st.sidebar:
     )
 
     st.divider()
-    st.markdown("### ⚙️ 2. Pengaturan Model (Opsional)")
+    st.markdown("### 2. Pengaturan Model (Opsional)")
     test_ratio = st.slider("Porsi Data Uji (%)", 15, 35, 20, 5) / 100.0
 
     with st.expander("Sesuaikan Parameter Algoritma"):
@@ -618,10 +618,10 @@ st.write("")
 # 7. NAVIGASI 4 TAB YANG RINGKAS & MUDAH DIIKUTI
 # ==============================================================================
 tab_data, tab_model, tab_cm_feat, tab_sim = st.tabs([
-    "📊 1. Ringkasan Data",
-    "🏆 2. Perbandingan Model",
-    "🎯 3. Confusion Matrix & Fitur Penting",
-    "🔍 4. Simulasi Prediksi QC",
+    "1. Ringkasan Data",
+    "2. Perbandingan Model",
+    "3. Confusion Matrix & Fitur Penting",
+    "4. Simulasi Prediksi QC",
 ])
 
 # ------------------------------------------------------------------------------
@@ -682,7 +682,7 @@ with tab_data:
         )
         st.plotly_chart(fig_donut, use_container_width=True)
 
-    with st.expander("📋 Lihat Tabel Contoh Data & Penjelasan Kelompok Fitur"):
+    with st.expander("Lihat Tabel Contoh Data & Penjelasan Kelompok Fitur"):
         st.markdown("#### 4 Kelompok Utama Fitur Inspeksi")
         st.dataframe(
             pd.DataFrame(FEATURE_GROUPS, columns=["Kelompok", "Contoh Fitur", "Fungsi Pengukuran"]),
@@ -828,7 +828,7 @@ with tab_cm_feat:
         )
         st.plotly_chart(fig_fi, use_container_width=True)
 
-    with st.expander("📄 Lihat Tabel Precision, Recall & F1 per Kelas"):
+    with st.expander("Lihat Tabel Precision, Recall & F1 per Kelas"):
         st.dataframe(
             per_class_df[per_class_df["Algoritma"] == selected_model].drop(columns=["Algoritma"]),
             use_container_width=True,
@@ -973,3 +973,6 @@ with tab_sim:
         )
         fig_prob.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
         st.plotly_chart(fig_prob, use_container_width=True)
+```[cite: 23]
+
+Jika Anda juga membutuhkan `requirements.txt` atau `README.md` versi bersih tanpa emoji, beri tahu saja agar saya tampilkan.
