@@ -806,7 +806,6 @@ with tab4:
             .sort_values("Tingkat Kepentingan", ascending=False)
             .head(15)
         )
-
        fig_fi = px.bar(
             fi_df.iloc[::-1],
             x="Tingkat Kepentingan",
